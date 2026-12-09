@@ -87,15 +87,67 @@ int main (){
   printf("Your format is: %s\n", format);
 
   char output_file[512];
-  int result;
+  int result, resultd;
   result = snprintf(output_file, sizeof(output_file), "%s.%s", filename, format);
+
   //Handling output file errors
-  if(result < 0 || result >= sizeof(output_file)/sizeof(output_file[0])){
+  if(result < 0 || (size_t)result >= sizeof(output_file)/sizeof(output_file[0])){
     fprintf(stderr,"Error creating output filename!\n");
     return 1;
   }
+
+  //Creating intermediate fimename 
+  char download_file[512];
+  resultd = snprintf(download_file,sizeof(download_file),"%s_original.%%(ext)s",filename);//that is the format that yt dlp reads.
+  //Handling it's errors
+  if(resultd < 0 || (size_t)resultd >=sizeof(download_file)/sizeof(download_file[0])){
+    fprintf(stderr,"Error creating download file name\n");
+    return 1;
+  }
+
+  printf("Your intermediate file name is %s\n",download_file);
   printf("Your output file name is %s\n",output_file);
 
-  
+  //Passing the argument for execvp
+  char *arg[] = {"yt-dlp","-o",download_file,"--",url,NULL};
+
+  pid_t process_id = fork();
+  //Creating branches 
+  if(process_id == -1){
+    perror("Fork failed");
+    return 1;
+  }
+  else if(process_id == 0){
+    execvp(arg[0],arg);
+    perror("Child process failed");
+    _exit(1);
+  }
+  else{
+    printf("Parent process created\n");
+    int status;
+    pid_t resultwait = waitpid(process_id,&status,0);
+    if(resultwait == -1){
+      perror("waitpid failed");
+      return 1;
+    }
+    if(WIFEXITED(status)){
+      int code;
+      code = WEXISTATUS(status);
+      if(ans == 0){
+        printf("Download successfully\n");
+        return 0;
+      }
+      else{
+        perror("yt dlp exited with code");
+        return 1;
+      }
+      return 1;
+    }
+    else{
+      perror("Terminated abnormally.");
+      return 1;
+    }
+    return 1;
+  }
   return 0;
 }
